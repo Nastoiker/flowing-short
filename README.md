@@ -1,5 +1,7 @@
 # Flowing Short
 
+[![CI](https://github.com/Nastoiker/flowing-short/actions/workflows/ci.yml/badge.svg)](https://github.com/Nastoiker/flowing-short/actions/workflows/ci.yml)
+
 Сайт коротких видео: Next.js, NestJS, Prisma/SQLite и Kafka. Требуются Docker Compose **2.24.4+** и Node.js **22**. SQLite рассчитана на один экземпляр backend.
 
 ## Локальный запуск
