@@ -1,79 +1,78 @@
-import { createAsyncThunk, createSlice } from "@reduxjs/toolkit"
+import type { IMusic } from "@/types/Music.interface"
+import type { IUser } from "@/types/User.interface"
+import type { IVideo } from "@/types/Video.interface"
+import { videoHostingApi } from "./api"
 
-import { IUser } from "@/types/User.interface"
-import { IVideo } from "@/types/Video.interface"
-import { DOMEN } from "../../domen.api"
-import {ITag} from "@/types/Tag.interface";
-import { IMusic } from "@/types/Music.interface";
-
-interface IState {
-  search: string
-  pending: boolean
-  error: boolean
-  found?: {
-    videos: IVideo[]
-    channels: IUser[]
-    tags: IVideo[],
-    musics: IMusic[],
-  }
-
-}
-interface  Found {
+export type Results = {
   videos: IVideo[]
+  tags: IVideo[]
   channels: IUser[]
-  tags: IVideo[],
-  musics: IMusic[],
+  musics: IMusic[]
 }
-const initialState: IState = {
-  search: '',
-  pending: false,
-  error: false,
+
+export type Section = keyof Results
+export const pageSize = 12
+export const maxOffset = 10000
+
+function identified(value: unknown): value is { id: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    !!value.id
+  )
 }
-export const searchContent = createAsyncThunk<
-  Found,
-  string,
-  { rejectValue: string }
->("searchVideo", async (search: string, { rejectWithValue }) => {
-  const response = await fetch(DOMEN.video.search + search)
-  if (!response) {
-    console.log(`Not found`)
 
-    return rejectWithValue("Not found")
-  }
-  if (!response.ok) {
-    console.log(`SERVER ERROR 500`)
-    return rejectWithValue("SERVER ERROR 500")
-  }
-  const data = await response.json()
-  console.log(data)
-  // await new Promise((resolve) => setTimeout(() => resolve(''),1000));
-  return data
+function validPage(page: Results) {
+  return (
+    Array.isArray(page?.videos) &&
+    Array.isArray(page.tags) &&
+    Array.isArray(page.channels) &&
+    Array.isArray(page.musics) &&
+    [...page.videos, ...page.tags].every(
+      (video) =>
+        identified(video) &&
+        identified(video.authorVideo) &&
+        typeof video.authorVideo.login === "string" &&
+        (video.tag == null ||
+          (Array.isArray(video.tag) &&
+            video.tag.every((row) => typeof row?.tag?.name === "string")))
+    ) &&
+    page.channels.every(
+      (channel) => identified(channel) && typeof channel.login === "string"
+    ) &&
+    page.musics.every(
+      (track) =>
+        identified(track) &&
+        identified(track.user) &&
+        Array.isArray(track.videos)
+    )
+  )
+}
+
+export const { useSearchQuery } = videoHostingApi.injectEndpoints({
+  endpoints: (builder) => ({
+    // Each offset returns all four sections, so switching sections can reuse the same request.
+    search: builder.query<Results, { term: string; offset: number }>({
+      async queryFn({ term, offset }, _api, _options, fetch) {
+        const response = await fetch({
+          url: "found/:" + encodeURIComponent(term),
+          // One lookahead item distinguishes an exact page from a longer list.
+          params: { limit: pageSize + 1, offset },
+          timeout: 10000,
+        })
+        if (response.error) return { error: response.error }
+        const data = response.data as Results
+        return validPage(data)
+          ? { data }
+          : {
+              error: {
+                status: "CUSTOM_ERROR",
+                error: "Invalid search results",
+              },
+            }
+      },
+    }),
+  }),
 })
-
-const searchSlice = createSlice({
-  name: "searchSlice",
-  initialState,
-  reducers: {
-    setSearch: (state, { payload }) => {
-      state.search = payload
-    },
-  },
-  extraReducers: (builder) => {
-    builder
-      .addCase(searchContent.pending, (state) => {
-        state.pending = true
-      })
-      .addCase(searchContent.fulfilled, (state, { payload }) => {
-        state.pending = false
-        state.found = payload;
-      })
-      .addCase(searchContent.rejected, (state) => {
-        state.pending = false
-        state.error = true
-      })
-
-  },
-})
-export const { setSearch } = searchSlice.actions
-
-export default searchSlice.reducer

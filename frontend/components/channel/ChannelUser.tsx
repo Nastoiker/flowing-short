@@ -1,61 +1,91 @@
-import Link from "next/link";
-import {Button} from "@/components/ui/button";
-import {useEffect, useState} from "react";
-import Profile from "@/components/user/Profile.svg";
-import {IUser} from "@/types/User.interface";
-import {api_url} from "@/domen.api";
+import { useState } from "react"
+import Image from "next/image"
+import Link from "next/link"
+import { api_url } from "@/domen.api"
+import {
+  useFollowChannelMutation,
+  useUnfollowChannelMutation,
+} from "@/stores/slices/user.api"
 
-interface IChannelUser {
-  id: string,
-  authorUrl: string,
-  email: string,
-  login: string,
-  phone: string,
-  isActive: boolean
-  avatar: string | null
-  role: 'admin' | 'user'
-  subscribers_count: number
-  following_count: number
-  LikeCount: number,
-  hisLike: number
-}
-export const ChannelUser = ({channel, userFollows, user}: {channel: IChannelUser, userFollows?: any, user?: any}) => {
-  useEffect(() => {
-    // if(userFollows) {
-    //   setIsFollow( userFollows.find(f => f.id ===channel.id));
-    // }
-  }, []);
-  const [isFollow, setIsFollow] = useState<boolean>();
-  return <div>
-    <div className={"flex space-x-5 items-center"}>
+import type { IUser } from "@/types/User.interface"
+import { Button } from "@/components/ui/button"
+
+type Props = { channel: IUser; user?: IUser }
+
+export function ChannelUser({ channel, user }: Props) {
+  const [follow, followState] = useFollowChannelMutation({
+    fixedCacheKey: channel.id,
+  })
+  const [unfollow, unfollowState] = useUnfollowChannelMutation({
+    fixedCacheKey: channel.id,
+  })
+  const [failed, setFailed] = useState(false)
+  const followingId = user?.folowing?.find(
+    (item) => item.authorId === channel.id
+  )?.id
+  const busy = followState.isLoading || unfollowState.isLoading
+
+  async function toggleFollow() {
+    setFailed(false)
+    try {
+      if (followingId)
+        await unfollow({ id: followingId, authorId: channel.id }).unwrap()
+      else await follow({ authorId: channel.id }).unwrap()
+    } catch {
+      setFailed(true)
+    }
+  }
+
+  return (
+    <article className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
       <Link
-        className={"flex items-center"}
         href={"/channel/" + channel.id}
+        className="flex min-w-0 items-center gap-3"
       >
-        <div className={"flex space-x-5 items-center"}>
-          <img
-
-            src={
-              channel.avatar?.length > 0
-                ? `${api_url}/user` + channel.avatar
-                : Profile.src
-            }
-            className="rounded-full w-24 h-24"
-            alt="avatarChannel"
+        {channel.avatar ? (
+          <Image
+            unoptimized
+            alt=""
+            width={48}
+            height={48}
+            loading="lazy"
+            src={api_url + "/user" + channel.avatar}
+            className="h-12 w-12 shrink-0 rounded-full object-cover"
           />
-          <div>
-            <h1>{channel.login}</h1>
-            <p>Подписчиков: {channel.following_count}</p>
-          </div>
-        </div>
+        ) : (
+          <span
+            aria-hidden="true"
+            className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-sky-100 font-semibold text-sky-700"
+          >
+            {channel.login.slice(0, 1).toUpperCase()}
+          </span>
+        )}
+        <span className="min-w-0">
+          <span className="block truncate font-semibold">{channel.login}</span>
+          <span className="block text-sm text-muted-foreground">
+            Подписчиков {channel.subscribers_count ?? 0}
+          </span>
+        </span>
       </Link>
-      <div>
-        {
-          channel.id!==user?.id &&
-          <Button onClick={() => {setIsFollow((is) => !is)}}>{isFollow ? 'Отписаться' : 'Подписаться'}</Button>
-
-        }
-      </div>
-    </div>
-  </div>
+      {!user ? (
+        <Link
+          className="rounded-full bg-secondary px-3 py-2 text-sm"
+          href="/authorization"
+        >
+          Подписаться
+        </Link>
+      ) : (
+        user.id !== channel.id && (
+          <Button disabled={busy} onClick={toggleFollow}>
+            {followingId ? "Отписаться" : "Подписаться"}
+          </Button>
+        )
+      )}
+      {failed && (
+        <p role="alert" className="w-full text-sm text-destructive">
+          Не удалось изменить подписку. Попробуйте ещё раз.
+        </p>
+      )}
+    </article>
+  )
 }

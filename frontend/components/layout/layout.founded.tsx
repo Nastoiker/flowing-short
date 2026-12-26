@@ -1,53 +1,38 @@
-"use client"
-
-import { ReactNode } from "react"
-import { redirect, usePathname } from "next/navigation"
+import type { Section } from "@/stores/slices/search.slice"
 
 import { cn } from "@/lib/utils"
-import { Htag } from "@/components/Htag/Htag"
 
-export const LayoutFounded = ({ active, setActiveFounded}: { active: string, setActiveFounded: (value: string) => void}) => {
-  const pathname = usePathname()
-  const some = pathname.split("/")[2]
-  console.log(some)
+const labels: Record<Section, string> = {
+  videos: "Видео",
+  channels: "Каналы",
+  tags: "Теги",
+  musics: "Музыка",
+}
+
+type Props = { active: Section; onChange: (value: Section) => void }
+
+export function LayoutFounded({ active, onChange }: Props) {
   return (
-    <div className={"p-2 sm:flex justify-around"}>
-      <div
-        onClick={() => {setActiveFounded('video')}}
-        className={cn(
-          " py-5 pointer transition-all hover:border-b-4",
-          active === "video" && " border-b-4"
-        )}
-      >
-        <Htag type={"h1"}>Видео</Htag>
-      </div>
-      <div
-        onClick={() => {setActiveFounded('channels')}}
-        className={cn(
-          " py-5 pointer transition-all hover:border-b-4 ",
-          active === "channels" && "border-b-4"
-        )}
-      >
-        <Htag type={"h1"}>Каналы</Htag>
-      </div>
-      <div
-        onClick={() => {setActiveFounded('tags')}}
-        className={cn(
-          " py-5  pointer transition-all hover:border-b-4  ",
-          active === "tags" && "border-b-4"
-        )}
-      >
-        <Htag type={"h1"}>Теги</Htag>
-      </div>
-       <div
-        onClick={() => {setActiveFounded('musics')}}
-        className={cn(
-          " py-5  pointer transition-all hover:border-b-4 ",
-          active === "musics" && "border-b-4"
-        )}
-      >
-        <Htag type={"h1"}>Музыка</Htag>
-      </div>
+    <div
+      role="group"
+      aria-label="Раздел поиска"
+      className="my-5 flex flex-wrap gap-2"
+    >
+      {(Object.keys(labels) as Section[]).map((section) => (
+        <button
+          key={section}
+          type="button"
+          aria-pressed={section === active}
+          onClick={() => onChange(section)}
+          className={cn(
+            "rounded-full border px-4 py-2 text-sm font-medium hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500",
+            section === active &&
+              "bg-primary text-primary-foreground hover:bg-primary"
+          )}
+        >
+          {labels[section]}
+        </button>
+      ))}
     </div>
   )
 }
