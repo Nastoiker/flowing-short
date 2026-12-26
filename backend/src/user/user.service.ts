@@ -1,3 +1,4 @@
+import type { Page } from '../catalog/application/pagination';
 import { publicVideoWhere } from '../security/public-video';
 import { SocialGraph } from '../social/application/social-graph';
 import { SocialViolation } from '../social/domain/relationships';
@@ -179,8 +180,11 @@ export class UserService {
     await writeFile(path + avatar, file.buffer);
     return this.prisma.userModel.update({ where: { id: user.id }, data: { avatar } });
   }
-  async foundUser(login: string): Promise<UserModel[]> {
+  async foundUser(login: string, page: Page): Promise<UserModel[]> {
     return this.prisma.userModel.findMany({
+      skip: page.offset,
+      take: page.limit,
+      orderBy: { id: 'asc' },
       where: {
         login: { startsWith: login }, isActive: true,
       },

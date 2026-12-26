@@ -1,3 +1,4 @@
+import { PageInput, parsePage } from '../catalog/application/pagination';
 import { ReadFeed, InvalidFeedQuery } from '../catalog/application/read-feed';
 import { JwtAuthGuard } from 'src/auth/guards/jwt.guard';
 import { IdValidationpipe } from 'src/pipes/idValidation.pipe';
@@ -34,6 +35,18 @@ import { writeFile, ensureDir } from 'fs-extra';
 import { randomUUID } from 'crypto';
 import { UserService } from '../user/user.service';
 import { MusicService } from '../music/music.service';
+
+// Older clients include a literal colon before the route parameter.
+function routeValue(value: string) {
+  return value.startsWith(':') ? value.slice(1) : value;
+}
+
+function searchInput(value: string, query: PageInput) {
+  const term = value.trim();
+  const page = parsePage(query);
+  if (!term || !page) throw new BadRequestException('Invalid search term or pagination');
+  return { term, page };
+}
 
 @Controller('Video')
 export class VideoController {
@@ -85,12 +98,9 @@ export class VideoController {
     return this.videoService.createVideo(video, dto, videopath);
   }
   @Get('/search/:search')
-  async getSearch(@Param('search') search: string) {
-    const product = await this.videoService.getSearch(search);
-    if (!product) {
-      throw new NotFoundException(VideoByIdNotFount);
-    }
-    return product;
+  async getSearch(@Param('search') search: string, @Query() query: PageInput) {
+    const { term, page } = searchInput(search, query);
+    return this.videoService.getSearch(term, page);
   }
   @UseGuards(JwtAuthGuard)
   @Get(':id')
@@ -119,23 +129,19 @@ export class VideoController {
     return tags;
   }
   @Get('/found/:search')
-  async FoundValue(@Param('search') search: string) {
-    const searchValue = search.slice(1, search.length);
-    const videos = await this.videoService.getSearch(searchValue);
-    const channels = await this.userService.foundUser(searchValue);
-    const tags = await this.videoService.GetSearchTags(searchValue);
-    const musics = await this.musicService.foundMusic(searchValue);
-    const res = {
-      channels: channels,
-      videos: videos,
-      tags: tags,
-      musics: musics,
-    };
-    return res;
+  async FoundValue(@Param('search') search: string, @Query() query: PageInput) {
+    const { term, page } = searchInput(routeValue(search), query);
+    const [videos, channels, tags, musics] = await Promise.all([
+      this.videoService.getSearch(term, page),
+      this.userService.foundUser(term, page),
+      this.videoService.searchByTagPrefix(term, page),
+      this.musicService.foundMusic(term, page),
+    ]);
+    return { channels, videos, tags, musics };
   }
   @Get('/category/:alias')
   async getByCategoryAlias(@Param('alias') alias: string) {
-    const aliasValue = alias.slice(1, alias.length);
+    const aliasValue = routeValue(alias);
     const videos = await this.videoService.videosByCategory({
       where: { alias: aliasValue },
     });
@@ -204,7 +210,7 @@ export class VideoController {
     @Param('tagId', IdValidationpipe) id: string,
     @Body() dto: VideoModel,
   ) {
-    const tag = id.slice(1, id.length);
+    const tag = routeValue(id);
     const UpdatedProduct = await this.videoService.getVideoByTag(tag);
     if (!UpdatedProduct) return [];
     return UpdatedProduct;
@@ -212,7 +218,7 @@ export class VideoController {
 
   @Get('/comments/:videoId')
   async getCommentsVideo(@Param('videoId', IdValidationpipe) id: string) {
-    const videoId = id.slice(1, id.length);
+    const videoId = routeValue(id);
     const product = await this.videoService.commentsVideo(videoId);
     if (!product) {
       throw new NotFoundException(VideoByIdNotFount);

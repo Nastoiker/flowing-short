@@ -1,3 +1,4 @@
+import type { Page } from '../catalog/application/pagination';
 import { publicVideoWhere } from '../security/public-video';
 import { Injectable, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma-service';
@@ -142,7 +143,7 @@ export class VideoService {
     take?: number;
     cursor?: Prisma.VideoWhereUniqueInput;
     where?: Prisma.VideoWhereInput;
-    orderBy?: Prisma.VideoOrderByWithRelationInput;
+    orderBy?: Prisma.VideoFindManyArgs['orderBy'];
   }): Promise<Video[]> {
     const { skip, take, cursor, where, orderBy } = params;
     return this.prisma.video.findMany({
@@ -180,37 +181,20 @@ export class VideoService {
     });
     return tags.sort((a, b) => b.videos.length - a.videos.length);
   }
-  async GetSearchTags(name) {
-    const tags = await this.prisma.tag.findMany({
-      where: {
-        name: {
-          startsWith: `#${name}`,
-        },
-      },
-      select: { id: true },
+  private searchVideos(where: Prisma.VideoWhereInput, page: Page) {
+    return this.videos({
+      where,
+      skip: page.offset,
+      take: page.limit,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
-    const videos = await this.prisma.tagOnVideo.findMany({
-      where: {
-        video: publicVideoWhere,
-        tagId: {
-          in: tags.map((t) => t.id),
-        },
-      },
-      include: {
-        video: {
-          include: {
-            music: true,
-            tag: { include: { tag: true } },
-            authorVideo: { include: { folowers: true } },
-            secondCategory: true,
-            likes: true,
-            Comment: true,
-            watchers: true,
-          },
-        },
-      },
-    });
-    return videos.map((v) => v.video);
+  }
+
+  searchByTagPrefix(term: string, page: Page) {
+    // Match videos rather than join rows so each video occupies one page slot.
+    return this.searchVideos({
+      tag: { some: { tag: { name: { startsWith: '#' + term } } } },
+    }, page);
   }
   async videosByCategory(params: {
     skip?: number;
@@ -348,29 +332,10 @@ export class VideoService {
       },
     });
   }
-  async getSearch(value: string): Promise<Video[]> {
-    return this.prisma.video.findMany({
-      where: {
-        ...publicVideoWhere,
-        OR: [
-          {
-            name: {
-              startsWith: value,
-            },
-          },
-          { alias: { startsWith: value } },
-        ],
-      },
-      include: {
-        music: true,
-        tag: { include: { tag: true } },
-        authorVideo: { include: { folowers: true } },
-        secondCategory: true,
-        likes: true,
-        Comment: true,
-        watchers: true,
-      },
-    });
+  getSearch(term: string, page: Page) {
+    return this.searchVideos({
+      OR: [{ name: { startsWith: term } }, { alias: { startsWith: term } }],
+    }, page);
   }
   async videoReports() {
     const arr = await  this.prisma.reportOnVideo.findMany({

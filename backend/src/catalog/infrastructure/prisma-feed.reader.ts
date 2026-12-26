@@ -1,3 +1,4 @@
+import { publicVideoWhere } from '../../security/public-video';
 import { Injectable } from '@nestjs/common';
 import { FeedQuery, FeedReader } from '../application/read-feed';
 import { PrismaService } from '../../prisma/prisma-service';
@@ -6,7 +7,7 @@ export class PrismaFeedReader implements FeedReader {
   constructor(private readonly prisma: PrismaService) {}
   fetch(query: FeedQuery) {
     return this.prisma.video.findMany({
-      where: { isActive: true, authorVideo: { isActive: true } },
+      where: publicVideoWhere,
       take: query.limit,
       skip: query.offset,
       orderBy:

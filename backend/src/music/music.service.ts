@@ -1,3 +1,4 @@
+import type { Page } from '../catalog/application/pagination';
 import { publicVideoWhere } from '../security/public-video';
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { CreateMusicDto } from './dto/create-music.dto';
@@ -72,9 +73,13 @@ export class MusicService {
   update(id: number, updateMusicDto: UpdateMusicDto) {
     return `This action updates a #${id} music`;
   }
-  async foundMusic(search: string) {
+  async foundMusic(search: string, page: Page) {
     return this.prismaService.music.findMany({
+      skip: page.offset,
+      take: page.limit,
+      orderBy: { id: 'asc' },
       where: {
+        user: { isActive: true },
         name: {
           startsWith: search,
         },
