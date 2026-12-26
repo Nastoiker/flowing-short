@@ -85,7 +85,7 @@ export class VideoController {
     return this.videoService.createVideo(video, dto, videopath);
   }
   @Get('/search/:search')
-  async getSearch(@Param(':search', IdValidationpipe) search: string) {
+  async getSearch(@Param('search') search: string) {
     const product = await this.videoService.getSearch(search);
     if (!product) {
       throw new NotFoundException(VideoByIdNotFount);
@@ -95,7 +95,7 @@ export class VideoController {
   @UseGuards(JwtAuthGuard)
   @Get(':id')
   async get(@Param('id', IdValidationpipe) id: string) {
-    const product = await this.videoService.video({ id });
+    const product = await this.videoService.publicVideo(id);
     if (!product) {
       throw new NotFoundException(VideoByIdNotFount);
     }
@@ -165,7 +165,7 @@ export class VideoController {
   }
   @Get(':TagId')
   async getById(@Param('TagId', IdValidationpipe) id: string) {
-    const product = await this.videoService.video({ id });
+    const product = await this.videoService.publicVideo(id);
     if (!product) {
       throw new NotFoundException(VideoByIdNotFount);
     }

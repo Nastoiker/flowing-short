@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   CreateCategoryDto,
   createFirstCategoryDto,
@@ -25,18 +25,25 @@ export class CategoryService {
   }
 
   async deleteSecondCategory(id: string) {
-    return this.prismaService.secondLevelCategory.delete({
-      where: {
-        id,
-      },
+    if (!id?.trim()) throw new BadRequestException('Category id is required');
+    // Both relations cascade in SQLite. Check and delete in the same statement.
+    const result = await this.prismaService.secondLevelCategory.deleteMany({
+      where: { id, videos: { none: {} } },
     });
+    if (result.count) return { id };
+    if (await this.prismaService.secondLevelCategory.findUnique({ where: { id } }))
+      throw new ConflictException('Move videos before deleting this category');
+    throw new NotFoundException('Category not found');
   }
   async deleteFirstCategory(id: string) {
-    return this.prismaService.firstLevelCategory.delete({
-      where: {
-        id,
-      },
+    if (typeof id !== 'string' || !id.trim()) throw new BadRequestException('Category id is required');
+    const result = await this.prismaService.firstLevelCategory.deleteMany({
+      where: { id, secondLevelCategory: { none: {} } },
     });
+    if (result.count) return { id };
+    if (await this.prismaService.firstLevelCategory.findUnique({ where: { id } }))
+      throw new ConflictException('Move subcategories before deleting this category');
+    throw new NotFoundException('Category not found');
   }
 
   async createSecondCategory(createSecondCategory: createSecondCategoryDto) {

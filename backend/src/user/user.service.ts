@@ -1,3 +1,4 @@
+import { publicVideoWhere } from '../security/public-video';
 import { SocialGraph } from '../social/application/social-graph';
 import { SocialViolation } from '../social/domain/relationships';
 import { identityEvent, validatePassword, normalizeDisplayName } from '../identity/domain/registration';
@@ -35,27 +36,28 @@ export class UserService {
   async user(
     userWhereUniqueInput: Prisma.UserModelWhereUniqueInput,
   ): Promise<UserModel | null> {
-    return this.prisma.userModel.findUnique({
-      where: userWhereUniqueInput,
+    return this.prisma.userModel.findFirst({
+      where: { ...userWhereUniqueInput, isActive: true },
       include: {
         Comment: true,
         folowers: true,
         folowing: true,
         Like: true,
         videos: {
+          where: publicVideoWhere,
           include: {
             music: true,
             watchers: true,
             tag: { include: { tag: true } },
             authorVideo: { include: { folowers: true } },
             secondCategory: true,
-            likes: { include: { videos: true } },
+            likes: true,
             Comment: true,
           },
         },
         music: {
           include: {
-            videos: true,
+            videos: { where: publicVideoWhere },
             user: true,
           },
         },
@@ -69,18 +71,19 @@ export class UserService {
   }
   async getSearch(value: string): Promise<UserModel[]> {
     return this.prisma.userModel.findMany({
-      where: { login: { startsWith: value } },
+      where: { login: { startsWith: value }, isActive: true },
       include: {
         Comment: true,
         folowers: true,
         folowing: true,
         videos: {
+          where: publicVideoWhere,
           include: {
             music: true,
             tag: { include: { tag: true } },
             authorVideo: true,
             secondCategory: true,
-            likes: { include: { videos: true } },
+            likes: true,
             Comment: {
               include: {
                 writtenBy: true,
@@ -179,7 +182,7 @@ export class UserService {
   async foundUser(login: string): Promise<UserModel[]> {
     return this.prisma.userModel.findMany({
       where: {
-        login: { startsWith: login },
+        login: { startsWith: login }, isActive: true,
       },
     });
   }

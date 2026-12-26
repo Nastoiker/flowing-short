@@ -7,11 +7,7 @@ export const AdminApi = createApi({
     baseUrl: `${api_url}/admin`,
     prepareHeaders: (headers) => {
       const token = localStorage.getItem("token")
-      if (token) {
-        // headers.set("Authorization", `Bearer ${token}`)
-        headers.set("Authorization", `Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImRhbXVyMjAwNEBnbWFpbC5jb20iLCJyb2xlIjoidXNlciIsImlhdCI6MTY4MjAxMTQ0MX0.vMprCHLNlo-pTAiqrUzNb-ElweUN8b1G_cxNSX87r5Q`)
-
-      }
+      if (token) headers.set("Authorization", `Bearer ${token}`)
       return headers
     },
   }),
@@ -83,11 +79,10 @@ export const AdminApi = createApi({
         body: { ...secondCategory },
       }),
   }),
-    deleteSecondCategory:builder.mutation({
-      query: (secondCategory) => ({
-        url: "/deleteSecondCategory",
+    deleteSecondCategory: builder.mutation<{ id: string }, string>({
+      query: (id) => ({
+        url: `/deleteSecondCategory/${encodeURIComponent(id)}`,
         method: "DELETE",
-        body: { ...secondCategory },
       }),
     }),
     createSecondCategory: builder.mutation({

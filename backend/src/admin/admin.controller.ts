@@ -99,10 +99,9 @@ export class AdminController {
     return this.categoryService.deleteFirstCategory(id.id);
   }
 
-  @Delete('deleteSecondCategory:id') deleteSecondCategory(
-    @Param('id') id: { id: string },
-  ) {
-    return this.categoryService.deleteFirstCategory(id.id);
+  @Delete('deleteSecondCategory/:id')
+  deleteSecondCategory(@Param('id') id: string) {
+    return this.categoryService.deleteSecondCategory(id);
   }
   @Delete('Video:id')
   removeVideo(@Param('id') id: string) {

@@ -1,3 +1,4 @@
+import { publicVideoWhere } from '../security/public-video';
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { CreateMusicDto } from './dto/create-music.dto';
 import { UpdateMusicDto } from './dto/update-music.dto';
@@ -58,7 +59,7 @@ export class MusicService {
     return this.prismaService.music.findMany({
       where: {},
       include: {
-        videos: true,
+        videos: { where: publicVideoWhere },
       },
     });
   }
@@ -79,7 +80,7 @@ export class MusicService {
         },
       },
       include: {
-        videos: true,
+        videos: { where: publicVideoWhere },
         user: true,
       },
     });

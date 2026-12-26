@@ -1,3 +1,4 @@
+import { publicVideoWhere } from '../security/public-video';
 import { Injectable, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma-service';
 import {
@@ -31,6 +32,9 @@ export class VideoService {
       where: userWhereUniqueInput,
     });
   }
+  async publicVideo(id: string) {
+    return this.prisma.video.findFirst({ where: { id, ...publicVideoWhere } });
+  }
   async getSimilarUsers(userId: string) {
     const userViewed = await this.prisma.historyWatching.findMany({
       where: { userId },
@@ -62,7 +66,7 @@ export class VideoService {
   ): Promise<HistoryWatching> {
     if (typeof videoId !== 'string' || !videoId || videoId.length > 128) throw new BadRequestException('Invalid video identifier');
     return this.prisma.write(async tx => {
-      if (!(await tx.video.findFirst({ where: { id: videoId, isActive: true }, select: { id: true } }))) throw new NotFoundException('Video not found');
+      if (!(await tx.video.findFirst({ where: { id: videoId, ...publicVideoWhere }, select: { id: true } }))) throw new NotFoundException('Video not found');
       const history = await tx.historyWatching.create({ data: { userId: userId || null, videoId } });
       await tx.video.update({ where: { id: videoId }, data: { view_count: { increment: 1 } } });
       return history;
@@ -81,7 +85,7 @@ export class VideoService {
     if (!tag) return [];
     const tags = await this.prisma.tagOnVideo.findMany({
       where: {
-        tagId: tag.id,
+        tagId: tag.id, video: publicVideoWhere,
       },
       include: {
         video: {
@@ -109,6 +113,7 @@ export class VideoService {
       where: { id: { in: user.map((v) => v.videoId) } },
     });
     return this.prisma.video.findMany({
+      where: publicVideoWhere,
       include: {
         music: true,
         tag: { include: { tag: true } },
@@ -144,7 +149,7 @@ export class VideoService {
       skip,
       take,
       cursor,
-      where,
+      where: { AND: [where || {}, publicVideoWhere] },
       orderBy,
       include: {
         music: true,
@@ -171,7 +176,7 @@ export class VideoService {
       cursor,
       where,
       orderBy,
-      include: { videos: true },
+      include: { videos: { where: { video: publicVideoWhere } } },
     });
     return tags.sort((a, b) => b.videos.length - a.videos.length);
   }
@@ -186,6 +191,7 @@ export class VideoService {
     });
     const videos = await this.prisma.tagOnVideo.findMany({
       where: {
+        video: publicVideoWhere,
         tagId: {
           in: tags.map((t) => t.id),
         },
@@ -218,6 +224,7 @@ export class VideoService {
       where,
       include: {
         videos: {
+          where: publicVideoWhere,
           include: {
             music: true,
             tag: { include: { tag: true } },
@@ -344,6 +351,7 @@ export class VideoService {
   async getSearch(value: string): Promise<Video[]> {
     return this.prisma.video.findMany({
       where: {
+        ...publicVideoWhere,
         OR: [
           {
             name: {
@@ -403,6 +411,7 @@ export class VideoService {
   }
 
   async commentsVideo(videoId: string): Promise<Comment[] | null> {
+    if (!(await this.publicVideo(videoId))) throw new NotFoundException('Video not found');
     return this.prisma.comment.findMany({
       where: {
         videoId,

@@ -17,8 +17,7 @@ import {CreateSecondCategory} from "@/components/admin/createSecondCategory";
 import {Htag} from "@/components/Htag/Htag";
 import {LayoutUserForAdmin} from "@/components/admin/UsersAdminLayout";
 import {Input} from "@/components/ui/input";
-import {DeleteFirstCategory} from "@/components/admin/deleteFirstCategory";
-import {DeleteSecondCategoryComponent} from "@/components/admin/deleteSecondCategory";
+import {DeleteCategoryForm} from "@/components/admin/DeleteCategoryForm";
 import {LayoutVideoforAdmin} from "@/components/admin/LayoutVideoAdmin";
 
 export default function IndexPage() {
@@ -80,11 +79,11 @@ export default function IndexPage() {
       </div>
         <div  className={'border rounded-lg p-5'}>
           <Htag type={'h1'}>Удаление первой категории</Htag>
-        <DeleteFirstCategory  />
+        <DeleteCategoryForm level="first" />
         </div>
       <div  className={'border rounded-lg p-5'}>
         <Htag type={'h1'}>Удаление второй категории</Htag>
-        <DeleteSecondCategoryComponent />
+        <DeleteCategoryForm level="second" />
       </div>
       </div>
     }
