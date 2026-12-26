@@ -1,6 +1,8 @@
 name: Production readiness
 on:
+  workflow_call:
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -14,6 +16,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - run: node scripts/check-release.mjs
       - uses: actions/setup-node@v4
         with:
           node-version: 22

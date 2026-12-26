@@ -1,0 +1,51 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release tag and source tree
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          test -s "docs/releases/$GITHUB_REF_NAME.md"
+          node scripts/check-release.mjs
+  checks:
+    needs: prepare
+    uses: ./.github/workflows/ci.yml
+  publish:
+    needs: [checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish verified sources and checksum
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          name="${GITHUB_REPOSITORY#*/}-$GITHUB_REF_NAME"
+          git archive --prefix="$name/" --format=zip --output="$name.zip" HEAD
+          sha256sum "$name.zip" > SHA256SUMS
+          remote=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          test "$remote" = "$(git rev-parse HEAD)"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$name" \
+            --notes-file "docs/releases/$GITHUB_REF_NAME.md" "$name.zip" SHA256SUMS
