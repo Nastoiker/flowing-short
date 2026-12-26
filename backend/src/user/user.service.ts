@@ -1,3 +1,4 @@
+import { searchPageIds } from '../catalog/infrastructure/search-page-ids';
 import type { Page } from '../catalog/application/pagination';
 import { publicVideoWhere } from '../security/public-video';
 import { SocialGraph } from '../social/application/social-graph';
@@ -181,13 +182,10 @@ export class UserService {
     return this.prisma.userModel.update({ where: { id: user.id }, data: { avatar } });
   }
   async foundUser(login: string, page: Page): Promise<UserModel[]> {
+    const ids = await searchPageIds(this.prisma, 'channels', login, page);
     return this.prisma.userModel.findMany({
-      skip: page.offset,
-      take: page.limit,
       orderBy: { id: 'asc' },
-      where: {
-        login: { startsWith: login }, isActive: true,
-      },
+      where: { id: { in: ids }, isActive: true },
     });
   }
   async users(params: {

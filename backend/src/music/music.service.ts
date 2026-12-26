@@ -1,3 +1,4 @@
+import { searchPageIds } from '../catalog/infrastructure/search-page-ids';
 import type { Page } from '../catalog/application/pagination';
 import { publicVideoWhere } from '../security/public-video';
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
@@ -74,16 +75,10 @@ export class MusicService {
     return `This action updates a #${id} music`;
   }
   async foundMusic(search: string, page: Page) {
+    const ids = await searchPageIds(this.prismaService, 'musics', search, page);
     return this.prismaService.music.findMany({
-      skip: page.offset,
-      take: page.limit,
       orderBy: { id: 'asc' },
-      where: {
-        user: { isActive: true },
-        name: {
-          startsWith: search,
-        },
-      },
+      where: { user: { isActive: true }, id: { in: ids } },
       include: {
         videos: { where: publicVideoWhere },
         user: true,

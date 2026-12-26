@@ -1,3 +1,4 @@
+import { searchPageIds } from '../catalog/infrastructure/search-page-ids';
 import type { Page } from '../catalog/application/pagination';
 import { publicVideoWhere } from '../security/public-video';
 import { Injectable, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common';
@@ -181,20 +182,16 @@ export class VideoService {
     });
     return tags.sort((a, b) => b.videos.length - a.videos.length);
   }
-  private searchVideos(where: Prisma.VideoWhereInput, page: Page) {
+  private async searchVideos(section: 'videos' | 'tags', term: string, page: Page) {
+    const ids = await searchPageIds(this.prisma, section, term, page);
     return this.videos({
-      where,
-      skip: page.offset,
-      take: page.limit,
+      where: { id: { in: ids } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
   }
 
   searchByTagPrefix(term: string, page: Page) {
-    // Match videos rather than join rows so each video occupies one page slot.
-    return this.searchVideos({
-      tag: { some: { tag: { name: { startsWith: '#' + term } } } },
-    }, page);
+    return this.searchVideos('tags', term, page);
   }
   async videosByCategory(params: {
     skip?: number;
@@ -333,9 +330,7 @@ export class VideoService {
     });
   }
   getSearch(term: string, page: Page) {
-    return this.searchVideos({
-      OR: [{ name: { startsWith: term } }, { alias: { startsWith: term } }],
-    }, page);
+    return this.searchVideos('videos', term, page);
   }
   async videoReports() {
     const arr = await  this.prisma.reportOnVideo.findMany({

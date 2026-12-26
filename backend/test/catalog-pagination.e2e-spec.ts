@@ -129,7 +129,127 @@ describe('Catalog search and pagination', () => {
     },
   );
 
+  it('trims encoded whitespace and finds a video by alias alone', async () => {
+    const { body } = await get('found/%20' + ids[0] + '%20').expect(200);
+    expect(keys(body.videos)).toEqual([ids[0]]);
+    expect(body).toMatchObject({ channels: [], musics: [], tags: [] });
+  });
+
+  it('applies the 12-item default and keeps the lookahead item on the next page', async () => {
+    const prefix = 'qa-lookahead-';
+    const idsByDate = Array.from({ length: 13 }, (_, index) => prefix + index);
+    const template = await db.video.findUniqueOrThrow({ where: { id: ids[0] } });
+    for (const [index, id] of idsByDate.entries()) {
+      await db.video.create({
+        data: {
+          ...template,
+          id,
+          alias: id,
+          name: id,
+          createdAt: new Date(Date.UTC(2024, 0, 20 - index)),
+        },
+      });
+    }
+    const first = await get('found/' + prefix).expect(200);
+    const more = await get('found/' + prefix + '?limit=13').expect(200);
+    const last = await get('found/' + prefix + '?limit=13&offset=12').expect(200);
+    expect(keys(first.body.videos)).toEqual(idsByDate.slice(0, 12));
+    expect(keys(more.body.videos)).toEqual(idsByDate);
+    expect(keys(last.body.videos)).toEqual(idsByDate.slice(12));
+    expect(keys((await get('search/' + prefix).expect(200)).body)).toEqual(
+      idsByDate.slice(0, 12),
+    );
+  });
+
+  it('accepts inclusive pagination caps without repeating earlier results', async () => {
+    const params = '?limit=30&offset=10000';
+    await get('found/' + term + params).expect(200, {
+      videos: [],
+      channels: [],
+      tags: [],
+      musics: [],
+    });
+    await get('search/' + term + params).expect(200, []);
+    await get('feed' + params).expect(200, {
+      items: [],
+      nextOffset: null,
+      hasMore: false,
+    });
+  });
+
+  it('finds literal punctuation across all four sections', async () => {
+    const id = 'qa-punctuation';
+    const term = "Qap!_%'ge";
+    const name = term + ' demo';
+    const template = await db.video.findUniqueOrThrow({ where: { id: ids[0] } });
+    try {
+      await db.userModel.create({
+        data: {
+          id,
+          login: name,
+          email: id + '@example.test',
+          authorUrl: id,
+          hashpassword: '!no-login!',
+        },
+      });
+      await db.music.create({
+        data: { id, userId: id, name, alias: id, img: '', music_url: id },
+      });
+      await db.tag.create({ data: { id, name: '#' + name } });
+      await db.video.create({
+        data: {
+          ...template,
+          id,
+          name,
+          alias: id,
+          userId: id,
+          tag: { create: { tagId: id } },
+        },
+      });
+      const { body } = await get('found/' + encodeURIComponent(term)).expect(200);
+      for (const section of ['videos', 'tags', 'channels', 'musics']) {
+        expect(keys(body[section])).toEqual([id]);
+      }
+    } finally {
+      await db.video.deleteMany({ where: { id } });
+      await db.music.deleteMany({ where: { id } });
+      await db.tag.deleteMany({ where: { id } });
+      await db.userModel.deleteMany({ where: { id } });
+    }
+  });
+
+  it.each(['Qap_ge', 'Qap%ge'])(
+    'matches a literal %s prefix before pagination',
+    async (value) => {
+      const id = 'qa-literal-' + value;
+      const template = await db.video.findUniqueOrThrow({ where: { id: ids[0] } });
+      // Newer non-matches must not take the only slot on the first page.
+      await db.video.create({
+        data: {
+          ...template,
+          id,
+          alias: id,
+          name: value + ' demo',
+          createdAt: new Date('2023-01-01T00:00:00Z'),
+        },
+      });
+      const query = encodeURIComponent(value) + '?limit=1';
+      const { body } = await get('found/' + query).expect(200);
+      expect(keys(body.videos)).toEqual([id]);
+      expect(body).toMatchObject({ channels: [], musics: [], tags: [] });
+      const single = await get('search/' + query).expect(200);
+      expect(keys(single.body)).toEqual([id]);
+      await get('search/' + query + '&offset=1').expect(200, []);
+    },
+  );
+
   it.each([
+    'search/Qapage?offset=10001',
+    'found/Qapage?limit=0',
+    'found/Qapage?offset=1&offset=2',
+    'search/Qapage?limit=1&limit=2',
+    'feed?limit=0',
+    'feed?offset=10001',
     'found/:',
     'found/%20',
     'search/%20',
