@@ -1,10 +1,8 @@
 "use client"
 
-import {ChangeEvent, useRef, useState} from "react"
-import Image from "next/image"
+import {ChangeEvent, useState} from "react"
 import { useAppSelector } from "@/stores"
 import { useMusicGetQuery } from "@/stores/slices/music.slice"
-import { useCreateVideoMutation } from "@/stores/slices/user.api"
 import {Controller, SubmitHandler, useForm} from "react-hook-form"
 
 import { ICreateVideo } from "@/types/CreateVideo.inerface"
@@ -25,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import {CreateTags} from "@/components/forms/createVideo/createTags";
 import axios from "axios";
-import {AlertCircle, Terminal} from "lucide-react";
+import {AlertCircle} from "lucide-react";
 import {api_url} from "@/domen.api";
 export  interface  IState{
   loading: boolean;
@@ -33,16 +31,12 @@ export  interface  IState{
   success: boolean;
 }
 export const CreateVideo = () => {
-  const [CreateVideo, data] = useCreateVideoMutation()
-  const videoRef = useRef()
   const {
     register,
     control,
     setValue,
-    getValues,
     handleSubmit,
     formState: { errors },
-    reset,
   } = useForm<ICreateVideo>({
     defaultValues: {
       Type: "short",
@@ -66,13 +60,8 @@ export const CreateVideo = () => {
     setTag(updatedItems);
   };
   const music = useMusicGetQuery({})
-  if(music.isLoading) {
-    return <div>loading</div>;
-  }
-  const options = music.data.map((music) => ({
-    value: music.id,
-    label: music.name
-  }));
+  const tracks = Array.isArray(music.data) ? music.data : []
+  const musicUnavailable = music.isError || !Array.isArray(music.data)
   const handleFormKeyDown = (event) => {
     if (event.keyCode === 13) {
       event.preventDefault();
@@ -85,12 +74,11 @@ export const CreateVideo = () => {
     reader.onloadend = () => {
       setSelectedFile(reader.result)
     }
-    console.log(file);
   }
   const onDrop = (e: any) => {
     e.preventDefault();
     const file = e.dataTransfer.files[0];
-    if (file.type !== "video/mp4") return
+    if (file?.type !== "video/mp4") return
     setFile(file);
     uploadedFile(file);
     setOnDrag(true);
@@ -101,56 +89,32 @@ export const CreateVideo = () => {
     setOnDrag(false)
   }
   const handleInputVideo = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
+    if (!file) return
     setFile(file);
     uploadedFile(file);
-    const reader = new FileReader()
-    reader.readAsDataURL(file)
-    reader.onloadend = () => {
-
-    }
-    setSelectedFile(file)
     setValue("files", file);
     setOnDrag(true)
   }
   const onSubmit: SubmitHandler<ICreateVideo> = async (formData: ICreateVideo) => {
-    console.log(getValues());
-    console.log(tags.map( t =>  `#${t.tag}`).join(', '));
-    // const filDde = formData.files[0];
-    // delete formData.files;
-    // formData.files = filDde;
-    formData.alias = new Date().getTime().toString();
-    formData.tagId= tags.map( t =>`#${t.tag}`).join(', ');
-    const data = new FormData()
-    const file = new Blob([formData.files], { type: 'video/mp4' });
-    data.set("files", formData.files)
-    data.set("name", formData.name.toString())
-    data.set("alias", formData.name.toString().replace(" ", "-"))
-    data.set("musicId", formData.musicId.toString())
-    data.set("tagId", tags.map( t =>`#${t.tag}`).join(', ').toString())
-    data.set("secondCategoryId", formData.secondCategoryId.toString())
-    data.set("Description", formData.Description.toString())
-    data.set("embed_link", formData.embed_link.toString())
-    data.set("embed_html", formData.embed_html.toString())
-    data.set("Title", formData.Title.toString())
-    data.set("Type", formData.Type.toString())
-    data.set("share_url", formData.share_url.toString())
-    // data.append("files", new Blob([formData.files], { type: 'video/mp4' }), formData.files.name);
-
-    console.log(data.get('files'));
-    // if(!file)        { console.log(1);
-    //       return;}
-    // await CreateVideo(data)
+    if (!formData.files || !formData.secondCategoryId) {
+      setState({error: true, loading: false, success: false})
+      return
+    }
     try {
       setState({error: false, loading: true, success: false});
-      const res = await axios.post(`${api_url}/Video/create`, { ...formData}, {
+      await axios.post(`${api_url}/Video/create`, {
+        ...formData,
+        alias: Date.now().toString(),
+        tagId: tags.map(t => `#${t.tag}`).join(', '),
+      }, {
         headers: {
           Accept: 'application/json',
           "Content-Type": "multipart/form-data;",
           Authorization: `Bearer ${localStorage.getItem('token')}`
         }
       });
-      setState({...state, loading: false, success: true});
+      setState({error: false, loading: false, success: true});
     } catch(e) {
       setState({error: true, loading: false, success: false});
     }
@@ -267,24 +231,35 @@ export const CreateVideo = () => {
                 )}}
             />
 
-            <Label htmlFor={"musicId"}>Выберите музыку</Label>
-            <Controller
+            <Label htmlFor="musicId">Выберите музыку</Label>
+            {music.isFetching ? (
+              <p role="status">Загружаем музыку…</p>
+            ) : musicUnavailable ? (
+              <Alert variant="destructive">
+                <AlertDescription>Не удалось загрузить музыку. Видео можно создать без неё.</AlertDescription>
+                <Button type="button" variant="outline" onClick={() => music.refetch()}>
+                  Повторить загрузку музыки
+                </Button>
+              </Alert>
+            ) : tracks.length === 0 ? (
+              <p role="status">Музыки пока нет. Видео можно создать без неё.</p>
+            ) : <Controller
               name={"musicId"}
               control={control}
               render={({ field: { onChange, value,ref } }) => {
 
                 return (
-                  <Select  onValueChange={onChange}>
-                    <SelectTrigger className="w-[180px]">
+                  <Select value={value} onValueChange={onChange}>
+                    <SelectTrigger id="musicId" className="w-[180px]">
                       <SelectValue placeholder="Музыка" />
                     </SelectTrigger>
                     <SelectContent>
-                      {options.map(o=> <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+                      {tracks.map(track => <SelectItem key={track.id} value={track.id}>{track.name}</SelectItem>)}
 
                     </SelectContent>
                   </Select>
                 )}}
-            />
+            />}
             <Label htmlFor={"tagId"}>Добавьте теги</Label>
             <CreateTags tags={tags} injectTag={(v) => setTag( (oldArr) => ([{tag: v.tag, id: tags?.length ? tags.length + 1 : 1},...oldArr]))} deleteTag={(id) => handleDelete(id)} />
 
@@ -298,7 +273,7 @@ export const CreateVideo = () => {
               id={"desc"}
             />
           </div>
-          <Button disabled={state.loading} onClick={(_) => console.log(getValues())} type={"submit"}>
+          <Button disabled={state.loading || !file} type="submit">
             Создать
           </Button>
         </div>
