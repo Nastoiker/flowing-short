@@ -16,6 +16,16 @@ jobs:
         run: node scripts/k8s.mjs start
       - name: Real Kafka and durable storage smoke
         run: node scripts/k8s.mjs test
+      - name: Test retention, corruption and restore on synthetic data
+        run: |
+          node --test k8s/recovery/health.test.mjs
+          bash k8s/recovery/test.sh
+      - name: Verify backups in a new PVC and exercise rollback
+        run: |
+          export KUBECONFIG="$PWD/.runtime/k8s/kubeconfig"
+          kubectl --context kind-flowing-short-review apply --dry-run=server -f k8s/recovery/offsite.yaml
+          bash k8s/recovery/drill.sh
+          bash k8s/rollout.sh kind-flowing-short-review --drill
       - name: Collect Kubernetes diagnostics
         if: always()
         run: |

@@ -1,0 +1,62 @@
+name: Deploy stateless UI
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kubernetes-ui
+  cancel-in-progress: false
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main' && vars.K8S_CD_ENABLED == 'true'
+    uses: ./.github/workflows/ci.yml
+  publish:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: push
+        run: |
+          set -euo pipefail
+          name="ghcr.io/${GITHUB_REPOSITORY,,}/short-ui"
+          docker buildx build --platform linux/amd64 --push --metadata-file "$RUNNER_TEMP/metadata.json" \
+            -t "$name:$GITHUB_SHA" -f frontend/Dockerfile frontend
+          digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/metadata.json")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "image=$name@$digest" >> "$GITHUB_OUTPUT"
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check release and roll back failed UI
+        env:
+          CLUSTER_CONFIG: ${{ secrets.KUBE_CONFIG_B64 }}
+          CLUSTER_CONTEXT: ${{ vars.KUBE_CONTEXT }}
+          IMAGE: ${{ needs.publish.outputs.image }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export KUBECONFIG="$RUNNER_TEMP/target.config"
+          trap 'rm -f -- "$KUBECONFIG"' EXIT
+          printf '%s' "$CLUSTER_CONFIG" | base64 --decode > "$KUBECONFIG"
+          unset CLUSTER_CONFIG
+          bash k8s/rollout.sh "$CLUSTER_CONTEXT" "$IMAGE"
+          echo "Deployed $IMAGE" >> "$GITHUB_STEP_SUMMARY"
