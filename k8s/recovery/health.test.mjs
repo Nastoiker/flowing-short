@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { evaluate } from './health.mjs';
+test('detects missing, stale, suspended and overdue backups',()=>{
+  const now=Date.now();
+  const ago=minutes=>new Date(now-minutes*60000).toISOString();
+  const job={spec:{jobTemplate:{spec:{activeDeadlineSeconds:2700}}},status:{}};
+  assert.equal(evaluate(job,now),'no-success');
+  job.status.lastSuccessfulTime=ago(1500);
+  job.status.lastScheduleTime=ago(15);
+  assert.equal(evaluate(job,now),'ok');
+  job.status.lastScheduleTime=ago(50);
+  assert.equal(evaluate(job,now),'missed-deadline');
+  job.status.lastSuccessfulTime=ago(1561);
+  assert.equal(evaluate(job,now),'stale');
+  job.status.lastSuccessfulTime=ago(1);
+  assert.equal(evaluate(job,now),'ok');
+  job.spec.suspend=true;
+  assert.equal(evaluate(job,now),'suspended');
+});

@@ -1,0 +1,24 @@
+# Optional. Requires Prometheus Operator and kube-state-metrics.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: backup-freshness
+  namespace: flowing-short
+spec:
+  groups:
+    - name: flowing-short.recovery
+      rules:
+        - alert: BackupOverdue
+          expr: |
+            (time() - kube_cronjob_status_last_successful_time{namespace="flowing-short",cronjob="verified-backup"} > 93600)
+            or absent(kube_cronjob_status_last_successful_time{namespace="flowing-short",cronjob="verified-backup"})
+          for: 15m
+          labels: { severity: critical }
+          annotations:
+            summary: "No verified backup in 26 hours for flowing-short"
+        - alert: RecoveryJobFailed
+          expr: kube_job_status_failed{namespace="flowing-short",job_name=~"(verified-backup|offsite-backup|restore)-.*"} > 0
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Inspect backup jobs in flowing-short"

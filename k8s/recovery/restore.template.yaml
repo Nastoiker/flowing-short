@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: recovery-target
+  namespace: flowing-short
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 8Gi }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: isolated-restore
+  namespace: flowing-short
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 2700
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: recovery
+          image: flowing-short-backend:k8s
+          imagePullPolicy: IfNotPresent
+          command: [bash, /scripts/recovery.sh, restore, SNAPSHOT]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi, ephemeral-storage: 256Mi }
+            limits: { cpu: '1', memory: 768Mi, ephemeral-storage: 8Gi }
+          env:
+            - { name: TMPDIR, value: /work }
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: scratch, mountPath: /work }
+            - { name: vault, mountPath: /backups, readOnly: true }
+            - { name: recovered, mountPath: /recovered }
+      volumes:
+        - name: scripts
+          configMap: { name: recovery-script }
+        - name: scratch
+          emptyDir: { sizeLimit: 7Gi }
+        - name: vault
+          persistentVolumeClaim: { claimName: recovery-vault }
+        - name: recovered
+          persistentVolumeClaim: { claimName: recovery-target }

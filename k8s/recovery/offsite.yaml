@@ -1,0 +1,71 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: offsite-backup
+  namespace: flowing-short
+spec:
+  schedule: "25 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 3600
+      backoffLimit: 1
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: restic
+              image: restic/restic:0.18.0
+              imagePullPolicy: IfNotPresent
+              securityContext:
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 100m, memory: 128Mi, ephemeral-storage: 128Mi }
+                limits: { cpu: '1', memory: 768Mi, ephemeral-storage: 8Gi }
+              envFrom:
+                - secretRef: { name: offsite }
+              env:
+                - { name: HOME, value: /work }
+                - { name: TMPDIR, value: /work }
+                - { name: RESTIC_CACHE_DIR, value: /work/cache }
+              command: [sh, -ec]
+              args:
+                - |
+                  set -o pipefail
+                  umask 077
+                  exec 9</backups
+                  flock -n 9
+                  cd /backups
+                  id=$(ls -1 | grep -Ex 'short-[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9]{8}' | sort | tail -1)
+                  test -n "$id"
+                  cd "$id"
+                  test -n "$(find COMPLETE -type f -mmin -1560)"
+                  sha256sum k8s-demo.db uploads.tar > /work/expected
+                  cmp /work/expected COMPLETE
+                  restic backup --host flowing-short --tag "$id" --quiet .
+                  restic restore latest --host flowing-short --tag "$id" --target /work/proof --verify
+                  cmp COMPLETE /work/proof/COMPLETE
+                  cd /work/proof
+                  sha256sum -c COMPLETE
+                  echo "OFFSITE_OK $id"
+              volumeMounts:
+                - { name: scratch, mountPath: /work }
+                - { name: vault, mountPath: /backups, readOnly: true }
+          volumes:
+            - name: vault
+              persistentVolumeClaim: { claimName: recovery-vault, readOnly: true }
+            - name: scratch
+              emptyDir: { sizeLimit: 7Gi }
