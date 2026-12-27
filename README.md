@@ -4,6 +4,12 @@
 
 Сайт коротких видео: Next.js, NestJS, Prisma/SQLite и Kafka. Требуются Docker Compose **2.24.4+** и Node.js **22**. SQLite рассчитана на один экземпляр backend.
 
+## Демо без установки
+
+[Открыть в GitHub Codespaces](https://codespaces.new/Nastoiker/flowing-short?ref=main&quickstart=1). Выберите 2 ядра, дождитесь Demo ready и откройте порт 13010 во вкладке Ports. Для входа используйте `demo@example.test` и `DemoPassword123!`. Демо запускает Kafka, API и интерфейс с вымышленными данными. Для повторного запуска выполните `bash scripts/codespaces.sh`.
+
+Оставьте порт приватным. Для собеседования можно показать экран. После демонстрации остановите Codespace на [странице окружений](https://github.com/codespaces), а ненужные окружения удалите для освобождения места. Перед запуском проверьте остаток [бесплатной квоты](https://docs.github.com/en/billing/reference/product-usage-included). Ссылка создаёт окружение в аккаунте посетителя.
+
 ## Локальный запуск
 
 ```sh

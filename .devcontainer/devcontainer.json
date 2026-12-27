@@ -1,0 +1,25 @@
+{
+  "name": "Flowing Short demo",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {}
+  },
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "8gb"
+  },
+  "forwardPorts": [
+    13010
+  ],
+  "portsAttributes": {
+    "13010": {
+      "label": "Flowing Short",
+      "onAutoForward": "notify"
+    }
+  },
+  "otherPortsAttributes": {
+    "onAutoForward": "ignore"
+  },
+  "postStartCommand": "bash scripts/codespaces.sh",
+  "remoteUser": "node"
+}

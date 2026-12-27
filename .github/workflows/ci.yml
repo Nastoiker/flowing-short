@@ -35,6 +35,8 @@ jobs:
       - name: Validate client demo configuration without publishing a tunnel
         run: |
           node --check scripts/demo.mjs
+          bash -n scripts/codespaces.sh
+          node -e "require('node:assert/strict').deepEqual(require('./.devcontainer/devcontainer.json').forwardPorts, [13010])"
           docker compose -f compose.yaml -f compose.demo.yaml --profile share config --quiet
         env:
           JWT_SECRET: isolated-configuration-validation-only
@@ -106,6 +108,11 @@ jobs:
       - name: Remove disposable CI stack
         if: always()
         run: docker compose -f compose.yaml -f compose.test.yaml down -v
+      - name: Start private Codespaces demo and verify health through the public-facing port
+        run: bash scripts/codespaces.sh
+      - name: Remove disposable Codespaces stack
+        if: always() && hashFiles('.runtime/codespaces.env') != ''
+        run: docker compose --env-file .runtime/codespaces.env -p short-codespaces -f compose.yaml -f compose.demo.yaml down -v
   kubernetes:
     needs: [checks, browser-and-resilience]
     uses: ./.github/workflows/kubernetes.yml
