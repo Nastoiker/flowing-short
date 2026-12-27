@@ -1,0 +1,48 @@
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: Healthy scheduled backup
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{namespace="flowing-short",cronjob="verified-backup"}'
+        values: '0+0x1580'
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: BackupOverdue
+        exp_alerts: []
+      - eval_time: 26h16m
+        alertname: BackupOverdue
+        exp_alerts:
+          - exp_labels: { namespace: flowing-short, cronjob: verified-backup, severity: critical }
+            exp_annotations:
+              summary: "No verified backup in 26 hours for flowing-short"
+  - name: Missing metrics and a failed restore
+    interval: 1m
+    input_series:
+      - series: 'kube_job_status_failed{namespace="flowing-short",job_name="recovered-123"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: BackupOverdue
+        exp_alerts:
+          - exp_labels: { namespace: flowing-short, cronjob: verified-backup, severity: critical }
+            exp_annotations:
+              summary: "No verified backup in 26 hours for flowing-short"
+      - eval_time: 6m
+        alertname: RecoveryJobFailed
+        exp_alerts:
+          - exp_labels: { namespace: flowing-short, job_name: recovered-123, severity: warning }
+            exp_annotations:
+              summary: "Inspect backup jobs in flowing-short"
+  - name: Offsite backup enabled without success
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_info{namespace="flowing-short",cronjob="offsite-backup",schedule="25 3 * * *"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: OffsiteOverdue
+        exp_alerts:
+          - exp_labels: { namespace: flowing-short, cronjob: offsite-backup, severity: critical }
+            exp_annotations:
+              summary: "No verified external copy in 26 hours for flowing-short"

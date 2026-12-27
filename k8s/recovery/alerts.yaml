@@ -17,8 +17,17 @@ spec:
           annotations:
             summary: "No verified backup in 26 hours for flowing-short"
         - alert: RecoveryJobFailed
-          expr: kube_job_status_failed{namespace="flowing-short",job_name=~"(verified-backup|offsite-backup|restore)-.*"} > 0
+          expr: kube_job_status_failed{namespace="flowing-short",job_name=~"(verified-backup|offsite-backup|restore|recovered)-.*"} > 0
           for: 5m
           labels: { severity: warning }
           annotations:
             summary: "Inspect backup jobs in flowing-short"
+        - alert: OffsiteOverdue
+          expr: |
+            max by (namespace, cronjob) (kube_cronjob_info{namespace="flowing-short",cronjob="offsite-backup"})
+            unless on(namespace, cronjob)
+              (time() - kube_cronjob_status_last_successful_time{namespace="flowing-short",cronjob="offsite-backup"} <= 93600)
+          for: 15m
+          labels: { severity: critical }
+          annotations:
+            summary: "No verified external copy in 26 hours for flowing-short"

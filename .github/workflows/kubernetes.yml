@@ -20,6 +20,7 @@ jobs:
         run: |
           node --test k8s/recovery/health.test.mjs
           bash k8s/recovery/test.sh
+          bash k8s/recovery/test-alerts.sh
       - name: Verify backups in a new PVC and exercise rollback
         run: |
           export KUBECONFIG="$PWD/.runtime/k8s/kubeconfig"
